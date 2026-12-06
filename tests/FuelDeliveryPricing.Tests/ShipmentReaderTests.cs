@@ -151,4 +151,212 @@ public class ShipmentReaderTests
     {
         Assert.ThrowsAny<JsonException>(() => ShipmentReader.Read(json));
     }
+
+    // ---- Unusual records ----
+
+    // A record with several problems gets only the first one, in this order:
+    // MISSING_FIELD, UNKNOWN_TYPE, UNKNOWN_CLIENT, INVALID_DATE, INVALID_VALUE.
+    public static TheoryData<string, ErrorCode> PriorityCases =>
+        new()
+        {
+            { Record(type: "\"KEROSENE\"", basePrice: null), ErrorCode.MissingField },
+            { Record(type: "\"KEROSENE\"", client: "\"GOVERNMENT\""), ErrorCode.UnknownType },
+            { Record(client: "\"GOVERNMENT\"", date: "\"bad\""), ErrorCode.UnknownClient },
+            { Record(date: "\"2023-02-30\"", volume: "-1"), ErrorCode.InvalidDate },
+        };
+
+    [Theory]
+    [MemberData(nameof(PriorityCases))]
+    public void Read_RecordWithSeveralProblems_GetsFirstErrorInPriorityOrder(
+        string record,
+        ErrorCode expectedCode
+    )
+    {
+        ShipmentReadResult result = Read(record);
+
+        Assert.Equal([new RejectedShipment("a1", expectedCode)], result.Rejected);
+    }
+
+    [Fact]
+    public void Read_DuplicateWithOtherProblems_IsStillDuplicate()
+    {
+        ShipmentReadResult result = Read(
+            Record(),
+            Record(type: "\"KEROSENE\""),
+            Record(basePrice: null)
+        );
+
+        Assert.Equal(
+            [
+                new RejectedShipment("a1", ErrorCode.DuplicateId),
+                new RejectedShipment("a1", ErrorCode.DuplicateId),
+            ],
+            result.Rejected
+        );
+    }
+
+    [Fact]
+    public void Read_InvalidFirstOccurrence_StillMakesLaterOnesDuplicates()
+    {
+        ShipmentReadResult result = Read(Record(type: "\"KEROSENE\""), Record());
+
+        Assert.Empty(result.Valid);
+        Assert.Equal(
+            [
+                new RejectedShipment("a1", ErrorCode.UnknownType),
+                new RejectedShipment("a1", ErrorCode.DuplicateId),
+            ],
+            result.Rejected
+        );
+    }
+
+    [Fact]
+    public void Read_ThreeRecordsWithSameId_FirstIsValidOthersAreDuplicates()
+    {
+        ShipmentReadResult result = Read(Record(), Record(), Record());
+
+        Assert.Single(result.Valid);
+        Assert.Equal(2, result.Rejected.Count(r => r.Code == ErrorCode.DuplicateId));
+    }
+
+    [Theory]
+    [InlineData("ABC", "abc")] // capital and small letters are different
+    [InlineData("a1", " a1")] // ids are not trimmed
+    public void Read_IdsAreComparedExactly(string firstId, string secondId)
+    {
+        ShipmentReadResult result = Read(
+            Record(id: $"\"{firstId}\""),
+            Record(id: $"\"{secondId}\"")
+        );
+
+        Assert.Equal(2, result.Valid.Count);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public void Read_TwoRecordsWithoutId_AreBothMissingFieldNotDuplicate()
+    {
+        ShipmentReadResult result = Read(Record(id: null), Record(id: null));
+
+        Assert.Equal(
+            [
+                new RejectedShipment("", ErrorCode.MissingField),
+                new RejectedShipment("", ErrorCode.MissingField),
+            ],
+            result.Rejected
+        );
+    }
+
+    // Unusual ids and array items that are not objects.
+    public static TheoryData<string, RejectedShipment> UnusualIdCases =>
+        new()
+        {
+            { Record(id: "null"), new RejectedShipment("", ErrorCode.MissingField) },
+            { Record(id: "\"\""), new RejectedShipment("", ErrorCode.MissingField) },
+            { Record(id: "123"), new RejectedShipment("123", ErrorCode.InvalidValue) },
+            { "5", new RejectedShipment("", ErrorCode.MissingField) },
+            { "null", new RejectedShipment("", ErrorCode.MissingField) },
+            { "\"text\"", new RejectedShipment("", ErrorCode.MissingField) },
+        };
+
+    [Theory]
+    [MemberData(nameof(UnusualIdCases))]
+    public void Read_UnusualIdOrItem_IsRejected(string item, RejectedShipment expected)
+    {
+        ShipmentReadResult result = Read(item);
+
+        Assert.Equal([expected], result.Rejected);
+    }
+
+    // Values of the wrong JSON kind, and values that look almost right.
+    public static TheoryData<string, ErrorCode> UnusualValueCases =>
+        new()
+        {
+            { Record(basePrice: "null"), ErrorCode.MissingField }, // JSON null counts as missing
+            { Record(type: "5"), ErrorCode.UnknownType }, // not text
+            { Record(type: "\"\""), ErrorCode.UnknownType }, // empty text is present, not missing
+            { Record(type: "\"GASO LINE\""), ErrorCode.UnknownType }, // only spaces AROUND are ignored
+            { Record(client: "\"\""), ErrorCode.UnknownClient },
+            { Record(client: "true"), ErrorCode.UnknownClient },
+            { Record(date: "20240501"), ErrorCode.InvalidDate }, // a number, not text
+            { Record(date: "\" 2024-05-01\""), ErrorCode.InvalidDate }, // dates are not trimmed
+            { Record(volume: "\"6200\""), ErrorCode.InvalidValue }, // number given as text
+            { Record(distance: "\"10\""), ErrorCode.InvalidValue },
+            { Record(basePrice: "\"1.00\""), ErrorCode.InvalidValue },
+            { Record(volume: "true"), ErrorCode.InvalidValue },
+            { Record(volume: "[1000]"), ErrorCode.InvalidValue },
+            { Record(volume: "1e30"), ErrorCode.InvalidValue }, // too big for decimal
+            { Record(volume: "0"), ErrorCode.InvalidValue },
+            { Record(volume: "-0.5"), ErrorCode.InvalidValue },
+            { Record(distance: "-0.01"), ErrorCode.InvalidValue },
+            { Record(basePrice: "-1"), ErrorCode.InvalidValue },
+        };
+
+    [Theory]
+    [MemberData(nameof(UnusualValueCases))]
+    public void Read_UnusualValue_IsRejectedWithErrorCode(string record, ErrorCode expectedCode)
+    {
+        ShipmentReadResult result = Read(record);
+
+        Assert.Empty(result.Valid);
+        Assert.Equal([new RejectedShipment("a1", expectedCode)], result.Rejected);
+    }
+
+    // Values that look unusual but are allowed.
+    public static TheoryData<string> UnusualButValidCases =>
+        new()
+        {
+            Record(distance: "0"), // only negative distance is invalid
+            Record(basePrice: "0"), // only negative basePrice is invalid
+            Record(volume: "0.5"), // nothing says litres are whole numbers
+            Record(volume: "1e3"), // scientific notation is still a JSON number
+            Record(date: "\"29/02/2024\""), // leap day
+        };
+
+    [Theory]
+    [MemberData(nameof(UnusualButValidCases))]
+    public void Read_UnusualButValidValue_IsAccepted(string record)
+    {
+        ShipmentReadResult result = Read(record);
+
+        Assert.Single(result.Valid);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public void Read_ExtraFieldsAreIgnored_ButFieldNamesAreCaseSensitive()
+    {
+        const string json = """
+            [
+              { "id": "a1", "type": "DIESEL", "client": "PRIVATE", "date": "2024-05-01",
+                "volume": 1000, "distance": 10, "basePrice": 1.00, "driver": "Jonas" },
+              { "id": "a2", "type": "DIESEL", "client": "PRIVATE", "date": "2024-05-01",
+                "Volume": 1000, "distance": 10, "basePrice": 1.00 }
+            ]
+            """;
+
+        ShipmentReadResult result = ShipmentReader.Read(json);
+
+        Assert.Equal(["a1"], result.Valid.Select(shipment => shipment.Id));
+        Assert.Equal([new RejectedShipment("a2", ErrorCode.MissingField)], result.Rejected);
+    }
+
+    [Theory]
+    [InlineData("[]")] // no records at all
+    [InlineData("[ // a comment\n ]")]
+    public void Read_EmptyArray_GivesEmptyLists(string json)
+    {
+        ShipmentReadResult result = ShipmentReader.Read(json);
+
+        Assert.Empty(result.Valid);
+        Assert.Empty(result.Rejected);
+    }
+
+    [Fact]
+    public void Read_TrailingComma_IsAllowed()
+    {
+        ShipmentReadResult result = ShipmentReader.Read("[" + Record() + ",]");
+
+        Assert.Single(result.Valid);
+    }
 }
