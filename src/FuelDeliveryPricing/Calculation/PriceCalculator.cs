@@ -1,0 +1,73 @@
+using FuelDeliveryPricing.Domain;
+
+namespace FuelDeliveryPricing.Calculation;
+
+public static class PriceCalculator
+{
+    public static PriceBreakdown Calculate(Shipment shipment, PricingRules rules)
+    {
+        // 1. Net fuel price: discount applied in one step, rounded once at the end
+        decimal discountRate = GetDiscountRate(shipment.Volume, rules);
+        decimal netFuelPrice = Money.Round(
+            shipment.Volume * shipment.BasePrice * (1 - discountRate)
+        );
+
+        // 2. Logistics cost
+        decimal smallLoadFee = shipment.Volume < rules.SmallLoadThreshold ? rules.SmallLoadFee : 0m;
+        decimal logisticsCost = Money.Round(
+            shipment.Distance * rules.DeliveryPricePerKilometer + smallLoadFee
+        );
+
+        // 3. Excise
+        decimal excisePerLitre = GetExcisePerLitre(shipment.Type, rules);
+        decimal excise = Money.Round(shipment.Volume * excisePerLitre);
+
+        // 4. VAT
+        decimal vatRate = GetVatRate(shipment.Client, shipment.Date, rules);
+        decimal vat = Money.Round((netFuelPrice + logisticsCost + excise) * vatRate);
+
+        // 5. TotalTax
+        decimal totalTax = Money.Round(excise + vat);
+
+        // 6. GrandTotal
+        decimal grandTotal = Money.Round(netFuelPrice + logisticsCost + totalTax);
+
+        return new PriceBreakdown(netFuelPrice, logisticsCost, excise, vat, totalTax, grandTotal);
+    }
+
+    private static decimal GetDiscountRate(decimal volume, PricingRules rules)
+    {
+        if (volume > rules.LargeVolumeThreshold)
+            return rules.LargeVolumeDiscountRate;
+        if (volume > rules.MediumVolumeThreshold)
+            return rules.MediumVolumeDiscountRate;
+        return 0m;
+    }
+
+    private static decimal GetExcisePerLitre(FuelType type, PricingRules rules)
+    {
+        return type switch
+        {
+            FuelType.Gasoline => rules.GasolineExcisePerLitre,
+            FuelType.Diesel => rules.DieselExcisePerLitre,
+            FuelType.Lpg => rules.LpgExcisePerLitre,
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown fuel type"),
+        };
+    }
+
+    private static decimal GetVatRate(ClientType client, DateOnly date, PricingRules rules)
+    {
+        return client switch
+        {
+            ClientType.Exempt => rules.ExemptVatRate,
+            ClientType.Private => date < rules.VatChangeDate
+                ? rules.PrivateVatRateBeforeChange
+                : rules.PrivateVatRateFromChange,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(client),
+                client,
+                "Unknown client type"
+            ),
+        };
+    }
+}
