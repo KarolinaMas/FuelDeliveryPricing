@@ -1,3 +1,4 @@
+using System.Globalization;
 using FuelDeliveryPricing.Parsing;
 
 namespace FuelDeliveryPricing.Input;
@@ -48,7 +49,9 @@ public sealed class ConsolePrompter(TextReader input, TextWriter output)
 
             if (notBefore is not null && date < notBefore)
             {
-                output.WriteLine($"Error: the date cannot be before {notBefore:yyyy-MM-dd}.");
+                // Invariant culture: some computer settings use another calendar (Thai shows 2024 as 2567).
+                string earliest = notBefore.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                output.WriteLine($"Error: the date cannot be before {earliest}.");
                 continue;
             }
 
