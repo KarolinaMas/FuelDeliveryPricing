@@ -181,6 +181,16 @@ public class PriceCalculatorTests
         Assert.Equal(330.00m, PriceCalculator.Calculate(diesel, CustomRules).Excise);   // unchanged
     }
 
+    [Fact]
+    public void Calculate_CustomRules_ExemptClientStillPaysNoVat()
+    {
+        var shipment = BaseShipment with { Client = ClientType.Exempt };
+
+        var result = PriceCalculator.Calculate(shipment, CustomRules);
+
+        Assert.Equal(0m, result.Vat);
+    }
+
     // ---- TryCalculate ----
 
     [Fact]
@@ -202,16 +212,6 @@ public class PriceCalculatorTests
 
         Assert.False(calculated);
         Assert.Null(price);
-    }
-
-    [Fact]
-    public void Calculate_CustomRules_ExemptClientStillPaysNoVat()
-    {
-        var shipment = BaseShipment with { Client = ClientType.Exempt };
-
-        var result = PriceCalculator.Calculate(shipment, CustomRules);
-
-        Assert.Equal(0m, result.Vat);
     }
 
     // ---- PriceAll: many shipments with the same rules ----

@@ -24,7 +24,7 @@ public sealed record PricingRules
     public decimal PrivateVatRateBeforeChange { get; init; } = 0.21m;
     public decimal PrivateVatRateFromChange { get; init; } = 0.23m;
 
-    // The official rules from the task. Task 2 makes a modified copy with `with`
+    // The official rules from the task. Task 2 makes a changed copy with WithCustomRates.
     public static PricingRules Default { get; } = new();
 
     // Task 2: a copy of these rules with the user's rates. The VAT is typed as a percentage

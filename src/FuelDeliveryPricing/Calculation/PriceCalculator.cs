@@ -81,9 +81,15 @@ public static class PriceCalculator
     private static decimal GetDiscountRate(decimal volume, PricingRules rules)
     {
         if (volume > rules.LargeVolumeThreshold)
+        {
             return rules.LargeVolumeDiscountRate;
+        }
+
         if (volume > rules.MediumVolumeThreshold)
+        {
             return rules.MediumVolumeDiscountRate;
+        }
+
         return 0m;
     }
 

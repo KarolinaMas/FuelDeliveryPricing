@@ -64,7 +64,7 @@ public static class ShipmentReader
                 continue;
             }
 
-            // 2 (again). An empty id is no id.
+            // 4. An empty id counts as missing too. Checked after 3, because GetString only works on text.
             string id = idValue.GetString() ?? "";
             if (id.Length == 0)
             {
@@ -72,7 +72,7 @@ public static class ShipmentReader
                 continue;
             }
 
-            // 4. Add returns false if the id is already in the set. The first occurrence is
+            // 5. Add returns false if the id is already in the set. The first occurrence is
             //    registered here, before its other fields are checked, so it counts even if invalid.
             if (!seenIds.Add(id))
             {
@@ -80,7 +80,7 @@ public static class ShipmentReader
                 continue;
             }
 
-            // 5-10. All other fields.
+            // 6-11. All other fields.
             if (TryParseRecord(record, id, out Shipment? shipment, out ErrorCode error))
             {
                 valid.Add(shipment);
@@ -104,35 +104,35 @@ public static class ShipmentReader
     {
         shipment = null;
 
-        // 5.
+        // 6. Any other field missing or null.
         if (RequiredFields.Any(name => IsMissing(record, name)))
         {
             error = ErrorCode.MissingField;
             return false;
         }
 
-        // 6.
+        // 7. Unknown fuel type.
         if (!TryReadFuelType(record.GetProperty("type"), out FuelType type))
         {
             error = ErrorCode.UnknownType;
             return false;
         }
 
-        // 7.
+        // 8. Unknown client type.
         if (!TryReadClientType(record.GetProperty("client"), out ClientType client))
         {
             error = ErrorCode.UnknownClient;
             return false;
         }
 
-        // 8.
+        // 9. Not a real date in one of the two formats.
         if (!TryReadDate(record.GetProperty("date"), out DateOnly date))
         {
             error = ErrorCode.InvalidDate;
             return false;
         }
 
-        // 9a. Each value must be a JSON number that fits in a decimal ("6200" as text is not).
+        // 10a. Each value must be a JSON number that fits in a decimal ("6200" as text is not).
         if (
             !TryReadNumber(record.GetProperty("volume"), out decimal volume)
             || !TryReadNumber(record.GetProperty("distance"), out decimal distance)
@@ -143,14 +143,14 @@ public static class ShipmentReader
             return false;
         }
 
-        // 9b. Allowed ranges: volume above 0; distance and basePrice 0 or more.
+        // 10b. Allowed ranges: volume above 0; distance and basePrice 0 or more.
         if (volume <= 0 || distance < 0 || basePrice < 0)
         {
             error = ErrorCode.InvalidValue;
             return false;
         }
 
-        // 10.
+        // 11. Everything is valid.
         shipment = new Shipment(id, type, client, date, volume, distance, basePrice);
         error = default; // not used when the method returns true
         return true;
