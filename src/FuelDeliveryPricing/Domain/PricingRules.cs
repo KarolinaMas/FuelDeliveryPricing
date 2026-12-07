@@ -26,4 +26,15 @@ public sealed record PricingRules
 
     // The official rules from the task. Task 2 makes a modified copy with `with`
     public static PricingRules Default { get; } = new();
+
+    // Task 2: a copy of these rules with the user's rates. The VAT is typed as a percentage
+    // (25 means 25%), so it is divided by 100. It replaces the Private rate both before and
+    // from the VAT change date. Every other rule stays the same.
+    public PricingRules WithCustomRates(decimal privateVatPercent, decimal gasolineExcisePerLitre) =>
+        this with
+        {
+            PrivateVatRateBeforeChange = privateVatPercent / 100m,
+            PrivateVatRateFromChange = privateVatPercent / 100m,
+            GasolineExcisePerLitre = gasolineExcisePerLitre,
+        };
 }

@@ -213,4 +213,38 @@ public class PriceCalculatorTests
 
         Assert.Equal(0m, result.Vat);
     }
+
+    // ---- PriceAll: many shipments with the same rules ----
+
+    [Fact]
+    public void PriceAll_KeepsInputOrderAndSeparatesShipmentsTooBigToCalculate()
+    {
+        var first = BaseShipment with { Id = "first" };
+        var tooBig = BaseShipment with { Id = "too-big", Volume = decimal.MaxValue, BasePrice = 2m };
+        var last = BaseShipment with { Id = "last" };
+
+        PricingResult result = PriceCalculator.PriceAll([first, tooBig, last], PricingRules.Default);
+
+        Assert.Equal(["first", "last"], result.Priced.Select(priced => priced.Shipment.Id));
+        Assert.Equal(["too-big"], result.Failed.Select(shipment => shipment.Id));
+    }
+
+    [Fact]
+    public void PriceAll_UsesTheGivenRules()
+    {
+        var gasoline = BaseShipment with { Type = FuelType.Gasoline };
+
+        PricingResult result = PriceCalculator.PriceAll([gasoline], CustomRules);
+
+        Assert.Equal(PriceCalculator.Calculate(gasoline, CustomRules), result.Priced[0].Price);
+    }
+
+    [Fact]
+    public void PriceAll_NoShipments_ReturnsEmptyLists()
+    {
+        PricingResult result = PriceCalculator.PriceAll([], PricingRules.Default);
+
+        Assert.Empty(result.Priced);
+        Assert.Empty(result.Failed);
+    }
 }

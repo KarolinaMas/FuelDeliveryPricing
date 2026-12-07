@@ -5,6 +5,28 @@ namespace FuelDeliveryPricing.Calculation;
 
 public static class PriceCalculator
 {
+    // Prices every shipment with the same rules. Used by Task 1 (official rules)
+    // and Task 2 (custom rules), so both go through exactly the same steps.
+    public static PricingResult PriceAll(IEnumerable<Shipment> shipments, PricingRules rules)
+    {
+        var priced = new List<PricedShipment>();
+        var failed = new List<Shipment>();
+
+        foreach (Shipment shipment in shipments)
+        {
+            if (TryCalculate(shipment, rules, out PriceBreakdown? price))
+            {
+                priced.Add(new PricedShipment(shipment, price));
+            }
+            else
+            {
+                failed.Add(shipment);
+            }
+        }
+
+        return new PricingResult(priced, failed);
+    }
+
     // Like Calculate, but returns false instead of crashing when a result is too big for decimal
     // (about 7.9 * 10^28). Only absurd input values can cause this.
     public static bool TryCalculate(
