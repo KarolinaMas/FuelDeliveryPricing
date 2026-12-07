@@ -181,6 +181,29 @@ public class PriceCalculatorTests
         Assert.Equal(330.00m, PriceCalculator.Calculate(diesel, CustomRules).Excise);   // unchanged
     }
 
+    // ---- TryCalculate ----
+
+    [Fact]
+    public void TryCalculate_NormalShipment_ReturnsSameAsCalculate()
+    {
+        bool calculated = PriceCalculator.TryCalculate(BaseShipment, PricingRules.Default, out PriceBreakdown? price);
+
+        Assert.True(calculated);
+        Assert.Equal(PriceCalculator.Calculate(BaseShipment, PricingRules.Default), price);
+    }
+
+    [Fact]
+    public void TryCalculate_ResultTooBigForDecimal_ReturnsFalse()
+    {
+        // Valid on its own, but volume * basePrice is bigger than decimal.MaxValue.
+        var shipment = BaseShipment with { Volume = decimal.MaxValue, BasePrice = 2m };
+
+        bool calculated = PriceCalculator.TryCalculate(shipment, PricingRules.Default, out PriceBreakdown? price);
+
+        Assert.False(calculated);
+        Assert.Null(price);
+    }
+
     [Fact]
     public void Calculate_CustomRules_ExemptClientStillPaysNoVat()
     {

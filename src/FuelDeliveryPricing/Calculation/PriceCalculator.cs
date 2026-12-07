@@ -1,9 +1,30 @@
+using System.Diagnostics.CodeAnalysis;
 using FuelDeliveryPricing.Domain;
 
 namespace FuelDeliveryPricing.Calculation;
 
 public static class PriceCalculator
 {
+    // Like Calculate, but returns false instead of crashing when a result is too big for decimal
+    // (about 7.9 * 10^28). Only absurd input values can cause this.
+    public static bool TryCalculate(
+        Shipment shipment,
+        PricingRules rules,
+        [NotNullWhen(true)] out PriceBreakdown? price
+    )
+    {
+        try
+        {
+            price = Calculate(shipment, rules);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            price = null;
+            return false;
+        }
+    }
+
     public static PriceBreakdown Calculate(Shipment shipment, PricingRules rules)
     {
         // 1. Net fuel price: discount applied in one step, rounded once at the end
