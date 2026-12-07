@@ -1,4 +1,3 @@
-using System.Globalization;
 using FuelDeliveryPricing.Input;
 
 namespace FuelDeliveryPricing.Tests;
@@ -57,55 +56,5 @@ public class ConsolePrompterTests
         ConsolePrompter prompter = CreatePrompter(typedInput, out _);
 
         Assert.Null(prompter.AskNonNegativeNumber("VAT:"));
-    }
-
-    [Fact]
-    public void AskDate_InvalidThenValid_ReturnsValidDate()
-    {
-        ConsolePrompter prompter = CreatePrompter("2024-02-30\nyesterday\n31/01/2024\n", out StringWriter printed);
-
-        DateOnly? answer = prompter.AskDate("Start date:");
-
-        Assert.Equal(new DateOnly(2024, 1, 31), answer);
-        Assert.Equal(2, CountErrors(printed));
-    }
-
-    [Fact]
-    public void AskDate_BeforeNotBefore_AsksAgain_SameDayIsAllowed()
-    {
-        ConsolePrompter prompter = CreatePrompter("2024-01-31\n2024-02-01\n", out StringWriter printed);
-
-        DateOnly? answer = prompter.AskDate("End date:", notBefore: new DateOnly(2024, 2, 1));
-
-        Assert.Equal(new DateOnly(2024, 2, 1), answer);
-        Assert.Equal(1, CountErrors(printed));
-    }
-
-    [Fact]
-    public void AskDate_ErrorMessage_ShowsYearAsTypedEvenWithThaiSettings()
-    {
-        CultureInfo original = CultureInfo.CurrentCulture;
-        try
-        {
-            // Thai settings use the Buddhist calendar, where 2024 is 2567.
-            CultureInfo.CurrentCulture = new CultureInfo("th-TH");
-            ConsolePrompter prompter = CreatePrompter("2024-01-31\n2024-02-01\n", out StringWriter printed);
-
-            prompter.AskDate("End date:", notBefore: new DateOnly(2024, 2, 1));
-
-            Assert.Contains("the date cannot be before 2024-02-01.", printed.ToString());
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = original;
-        }
-    }
-
-    [Fact]
-    public void AskDate_InputEnds_ReturnsNull()
-    {
-        ConsolePrompter prompter = CreatePrompter("not a date\n", out _);
-
-        Assert.Null(prompter.AskDate("Start date:"));
     }
 }

@@ -44,13 +44,13 @@ var prompter = new ConsolePrompter(AnswerReader.FromConsole(), Console.Out);
 decimal? customVatPercent = prompter.AskNonNegativeNumber("Enter custom VAT rate for Private clients (%):");
 if (customVatPercent is null)
 {
-    return StopBecauseInputEnded("task2.csv");
+    return StopBecauseInputEnded();
 }
 
 decimal? customGasolineExcise = prompter.AskNonNegativeNumber("Enter custom Excise rate for Gasoline:");
 if (customGasolineExcise is null)
 {
-    return StopBecauseInputEnded("task2.csv");
+    return StopBecauseInputEnded();
 }
 
 PricingRules task2Rules = PricingRules.Default.WithCustomRates(customVatPercent.Value, customGasolineExcise.Value);
@@ -89,11 +89,11 @@ static bool TryWriteCsv(string fileName, string header, IEnumerable<IReadOnlyLis
     }
 }
 
-// The input ended before all answers were given (for example, a piped file was too short).
-// Files written so far are kept; the rest cannot be made without the answers.
-static int StopBecauseInputEnded(string fileNotWritten)
+// The input ended before both answers were given (for example, a piped file was too short).
+// errors.csv and task1.csv are already written; task2.csv cannot be made without the answers.
+static int StopBecauseInputEnded()
 {
     Console.WriteLine(); // the question was printed without a line break
-    Console.Error.WriteLine($"Input ended before all answers were given, so {fileNotWritten} was not written.");
+    Console.Error.WriteLine("Input ended before both answers were given, so task2.csv was not written.");
     return 1;
 }
